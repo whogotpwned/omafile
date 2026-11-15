@@ -281,6 +281,20 @@ impl Window {
         page.add(&update_group);
 
         let servers = adw::PreferencesGroup::builder().title(tr("Servers")).build();
+        let found = crate::remote::ssh_agent_socket(self.prefs.get("ssh-agent-socket").as_deref());
+        let agent = adw::EntryRow::builder().title(tr("SSH agent socket (empty: found by itself)")).text(self.prefs.get("ssh-agent-socket").unwrap_or_default()).build();
+        agent.set_tooltip_text(Some(&match &found {
+            Some(path) => crate::trf!("In use: {path}. Bitwarden, 1Password and the system's agent are looked for; ~/.ssh/config with Include and ProxyCommand (tunnels) is read as ssh reads it.", path = path.display()),
+            None => tr("No agent found. Bitwarden, 1Password and the system's agent are looked for; ~/.ssh/config with Include and ProxyCommand (tunnels) is read as ssh reads it."),
+        }));
+        let this = Rc::downgrade(self);
+        agent.connect_changed(move |row| {
+            if let Some(w) = this.upgrade() {
+                let text = row.text().trim().to_string();
+                w.prefs.set("ssh-agent-socket", if text.is_empty() { None } else { Some(text.as_str()) });
+            }
+        });
+        servers.add(&agent);
         let two = adw::SwitchRow::builder().title(tr("Open servers beside the local files")).subtitle(tr("Connecting splits the view: local on the left, the server on the right, like WinSCP. Off: the server opens in the current tab")).active(self.prefs.get_bool("remote-two-panes", true)).build();
         let this = Rc::downgrade(self);
         two.connect_active_notify(move |row| {

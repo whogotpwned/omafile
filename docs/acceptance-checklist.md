@@ -234,3 +234,10 @@ Needs `sudo pacman -S gvfs-afc libimobiledevice`, optionally `libheif`.
 - [ ] 23.5 Preferences › Animations off: folders and panels appear without fades; on again, they fade.
 - [ ] 23.6 Play a song or the radio, close every omafile window: the sound stops and no `mpv` is left (`pgrep mpv`).
 - [ ] 23.7 `./uninstall.sh` on a machine where Nautilus (or another file manager) was the default before `install.sh`: `xdg-mime query default inode/directory` names it again.
+
+## 24. Issues 8 to 10
+
+- [ ] 24.1 Backup page with several backups on the drive: *Delete Older Backups…* › *Keep the newest three* removes the rest; the free space of the drive grows (`df`). The trash button on one row removes that one.
+- [ ] 24.2 With Bitwarden's SSH agent on and no `SSH_AUTH_SOCK` in the shell omafile was started from: *Connect to Server…* to a host whose key is in Bitwarden opens it (Bitwarden asks to approve). Preferences › Servers shows the socket in the field's tooltip.
+- [ ] 24.3 A host in a file pulled in by `Include` in `~/.ssh/config` (also one with `ProxyCommand cloudflared access ssh`): it is listed under Servers in the sidebar and connects.
+- [ ] 24.4 Quick Look on a PDF of fifty pages: the arrow turns pages without a pause after the first, the label shows `n / 50 …` while a page is made, ↑ ↓ pressed quickly end on the right page.

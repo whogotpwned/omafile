@@ -52,10 +52,17 @@ pub struct PreviewPane {
     page_label: gtk::Label,
     /// (document, current page, page count) of the document on show.
     doc: RefCell<Option<(Doc, u32, u32)>>,
+    /// Pages already rendered, newest last, so that turning back is instant and the next
+    /// page is ready before it is asked for.
+    pages: RefCell<Vec<(PageKey, crate::thumbs::Decoded)>>,
+    rendering: RefCell<std::collections::HashSet<PageKey>>,
     /// Timer of a playing GIF / animated WebP, and whether a click paused it.
     anim: RefCell<Option<glib::SourceId>>,
     anim_paused: Cell<bool>,
 }
+
+/// A rendered page: the document, the page, the size it was made at.
+type PageKey = (std::path::PathBuf, u32, i32);
 
 /// What the page turner pages through.
 #[derive(Clone)]
@@ -208,7 +215,7 @@ impl PreviewPane {
         root.append(&stack);
         root.append(&info);
 
-        let this = Rc::new(PreviewPane { root, stack, picture, text, icon, name, details, hint, thumbs, generation: Cell::new(0), image_size, video, cover, media_icon, controls, media: RefCell::new(None), media_item: RefCell::new(None), wants_play: Cell::new(false), media_failed: Cell::new(false), video_left: RefCell::new(None), engine_row, engine_play, engine_scale, engine_time, engine_song: RefCell::new(None), engine_started: Cell::new(false), pager, page_label, doc: RefCell::new(None), anim: RefCell::new(None), anim_paused: Cell::new(false) });
+        let this = Rc::new(PreviewPane { root, stack, picture, text, icon, name, details, hint, thumbs, generation: Cell::new(0), image_size, video, cover, media_icon, controls, media: RefCell::new(None), media_item: RefCell::new(None), wants_play: Cell::new(false), media_failed: Cell::new(false), video_left: RefCell::new(None), engine_row, engine_play, engine_scale, engine_time, engine_song: RefCell::new(None), engine_started: Cell::new(false), pager, page_label, doc: RefCell::new(None), pages: RefCell::new(Vec::new()), rendering: RefCell::new(std::collections::HashSet::new()), anim: RefCell::new(None), anim_paused: Cell::new(false) });
         let weak = Rc::downgrade(&this);
         prev.connect_clicked(move |_| { if let Some(p) = weak.upgrade() { p.doc_step(-1); } });
         let weak = Rc::downgrade(&this);
@@ -372,16 +379,39 @@ impl PreviewPane {
         let this = Rc::downgrade(self);
         match doc {
             Doc::Pdf(path) => {
-                glib::spawn_future_local(async move {
-                    let decoded = gio::spawn_blocking(move || crate::thumbs::pdf_page(&path, page, size)).await.ok().flatten();
-                    let Some(p) = this.upgrade() else { return };
-                    let current = p.doc.borrow().as_ref().map(|d| d.1);
-                    if p.generation.get() == gen && current == Some(page) {
-                        if let Some(decoded) = decoded {
-                            p.picture.set_paintable(Some(&decoded.to_paintable()));
+                // Rendered already: shown at once. Otherwise the old page dims while the new
+                // one is made, so that the click is seen to have done something.
+                if let Some(decoded) = self.page_cached(&path, page) {
+                    self.picture.set_paintable(Some(&decoded.to_paintable()));
+                    self.picture.set_opacity(1.0);
+                } else {
+                    self.picture.set_opacity(0.45);
+                    self.page_label.set_text(&trf!("{page} / {pages} …", page = page, pages = pages));
+                    let (weak, path2) = (Rc::downgrade(self), path.clone());
+                    glib::spawn_future_local(async move {
+                        let Some(p) = weak.upgrade() else { return };
+                        let decoded = p.page_render(&path2, page).await;
+                        let current = p.doc.borrow().as_ref().map(|d| d.1);
+                        if p.generation.get() == gen && current == Some(page) {
+                            if let Some(decoded) = decoded {
+                                p.picture.set_paintable(Some(&decoded.to_paintable()));
+                            }
+                            p.picture.set_opacity(1.0);
+                            p.page_label.set_text(&trf!("{page} / {pages}", page = page, pages = pages));
                         }
+                    });
+                }
+                // The neighbours next: the one after is usually the next asked for.
+                for near in [page + 1, page.saturating_sub(1)] {
+                    if near >= 1 && near <= pages && near != page && self.page_cached(&path, near).is_none() {
+                        let (weak, path2) = (Rc::downgrade(self), path.clone());
+                        glib::spawn_future_local(async move {
+                            if let Some(p) = weak.upgrade() {
+                                p.page_render(&path2, near).await;
+                            }
+                        });
                     }
-                });
+                }
             }
             Doc::Ebook(path, ct, meta) => {
                 if page == 1 {
@@ -439,6 +469,7 @@ impl PreviewPane {
         self.generation.set(gen);
         self.stop();
         self.doc.replace(None);
+        self.picture.set_opacity(1.0);
         self.pager.set_visible(false);
         if let Some(item) = item.filter(|i| i.is_media()) {
             self.show_media(item);
@@ -959,6 +990,46 @@ impl PreviewPane {
         });
         *self.media.borrow_mut() = Some(media);
         self.stack.set_visible_child_name("media");
+    }
+
+    fn page_cached(&self, path: &std::path::Path, page: u32) -> Option<crate::thumbs::Decoded> {
+        let key = (path.to_path_buf(), page, self.image_size);
+        self.pages.borrow().iter().find(|(k, _)| *k == key).map(|(_, d)| d.clone())
+    }
+
+    /// Render a page off the main thread and keep it; a page being rendered already is
+    /// waited for rather than rendered twice.
+    async fn page_render(self: &Rc<Self>, path: &std::path::Path, page: u32) -> Option<crate::thumbs::Decoded> {
+        let key = (path.to_path_buf(), page, self.image_size);
+        if let Some(found) = self.page_cached(path, page) {
+            return Some(found);
+        }
+        if self.rendering.borrow().contains(&key) {
+            for _ in 0..200 {
+                glib::timeout_future(std::time::Duration::from_millis(50)).await;
+                if let Some(found) = self.page_cached(path, page) {
+                    return Some(found);
+                }
+                if !self.rendering.borrow().contains(&key) {
+                    break;
+                }
+            }
+            return self.page_cached(path, page);
+        }
+        self.rendering.borrow_mut().insert(key.clone());
+        let (p2, size) = (key.0.clone(), key.2);
+        let decoded = gio::spawn_blocking(move || crate::thumbs::pdf_page(&p2, page, size)).await.ok().flatten();
+        self.rendering.borrow_mut().remove(&key);
+        if let Some(decoded) = &decoded {
+            let mut pages = self.pages.borrow_mut();
+            pages.retain(|(k, _)| *k != key);
+            pages.push((key, decoded.clone()));
+            // A dozen pages of a large render are plenty; the oldest go first.
+            while pages.len() > 12 {
+                pages.remove(0);
+            }
+        }
+        decoded
     }
 
     /// A song's cover over its controls, or its icon when the file carries none.

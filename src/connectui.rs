@@ -133,6 +133,12 @@ impl Window {
                 op.reply(gio::MountOperationResult::Handled);
             });
         }
+        // Keys held by an agent (Bitwarden, 1Password, the system's) open the server here
+        // as in a terminal: the agent is made known before the connection is tried.
+        if file.uri_scheme().as_deref() == Some("sftp") {
+            let chosen = self.prefs.get("ssh-agent-socket");
+            let _ = remote::arm_ssh_agent(chosen.as_deref());
+        }
         let this = Rc::downgrade(self);
         let label = connections::short(&file.uri());
         glib::spawn_future_local(async move {

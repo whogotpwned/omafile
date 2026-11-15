@@ -420,6 +420,21 @@ impl BackupPage {
         };
         let on_drive = store.as_ref().map(|s| backup::entries(s)).unwrap_or_default();
         let journal = backup::journal();
+        // Room on the drive is made here: one backup with its button, or several at once.
+        if let (Some(store_dir), true) = (store.clone(), on_drive.len() > 1) {
+            let clear = gtk::Button::builder().label(tr("Delete Older Backups…")).valign(gtk::Align::Center).build();
+            clear.add_css_class("flat");
+            let (weak, wweak) = (Rc::downgrade(self), Rc::downgrade(window));
+            clear.connect_clicked(move |_| {
+                if let (Some(p), Some(w)) = (weak.upgrade(), wweak.upgrade()) {
+                    w.backup_delete_many(&p, store_dir.clone());
+                }
+            });
+            recent.set_header_suffix(Some(&clear));
+        }
+        if store.is_none() && !journal.is_empty() {
+            recent.set_description(Some(&tr("The backups themselves are on the drive: connect it to look into them or delete them.")));
+        }
         if on_drive.is_empty() && journal.is_empty() {
             recent.add(&adw::ActionRow::builder().title(tr("None yet")).build());
         }
@@ -731,6 +746,42 @@ impl Window {
             // Said in the row: it is the row that was just changed.
             Err(e) => row.set_subtitle(&format!("{} ({e})", tr("Backups will run while omafile is open: the systemd timer could not be set up"))),
         }
+    }
+
+    /// Delete all but the newest few backups, or every one: for a drive that ran full.
+    fn backup_delete_many(self: &Rc<Self>, page: &Rc<BackupPage>, store: PathBuf) {
+        let entries = backup::entries(&store);
+        let total = entries.len();
+        let choices = [(1usize, tr("Keep only the newest")), (3, tr("Keep the newest three")), (0, tr("Delete every backup on this drive"))];
+        let model = gtk::StringList::new(&choices.iter().map(|(_, label)| label.as_str()).collect::<Vec<_>>());
+        let which = adw::ComboRow::builder().title(tr("What goes")).model(&model).build();
+        let rows = gtk::ListBox::new();
+        rows.set_selection_mode(gtk::SelectionMode::None);
+        rows.add_css_class("boxed-list");
+        rows.append(&which);
+        let dialog = adw::AlertDialog::new(Some(tr("Delete older backups?").as_str()), Some(crate::trf!("{n} backups are on the drive. What is deleted cannot be brought back; files that the kept backups share with them stay.", n = total).as_str()));
+        dialog.set_extra_child(Some(&rows));
+        dialog.add_responses(&[("cancel", tr("Cancel").as_str()), ("delete", tr("Delete").as_str())]);
+        dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+        dialog.set_close_response("cancel");
+        let (weak, wweak) = (Rc::downgrade(page), Rc::downgrade(self));
+        dialog.choose(Some(&self.window), gio::Cancellable::NONE, move |response| {
+            let (Some(p), Some(w)) = (weak.upgrade(), wweak.upgrade()) else { return };
+            if response != "delete" {
+                return;
+            }
+            let keep = choices.get(which.selected() as usize).map(|(n, _)| *n).unwrap_or(3);
+            let doomed: Vec<PathBuf> = entries.iter().skip(keep).map(|e| e.dir.clone()).collect();
+            w.toast(&crate::trf!("Deleting {n} backups…", n = doomed.len()));
+            let (weak, wweak) = (Rc::downgrade(&p), Rc::downgrade(&w));
+            glib::spawn_future_local(async move {
+                let result = gio::spawn_blocking(move || doomed.iter().filter(|d| backup::remove(d).is_ok()).count()).await.unwrap_or(0);
+                let (Some(p), Some(w)) = (weak.upgrade(), wweak.upgrade()) else { return };
+                w.toast(&crate::trf!("{n} backups deleted", n = result));
+                p.rebuild(&w);
+                w.backup_sidebar_sync();
+            });
+        });
     }
 
     fn backup_delete(self: &Rc<Self>, page: &Rc<BackupPage>, dir: PathBuf) {

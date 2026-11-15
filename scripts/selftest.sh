@@ -48,8 +48,9 @@ fi
 # with the command that was running. One kind is GTK's own and
 # comes from the test, not from omafile: the test closes the system's file chooser while
 # the pointer of the virtual screen rests on it, and GTK's tooltip timer then asks a window
-# that is gone where the pointer is. The stack of that message holds no omafile code.
-known="assertion .GDK_IS_SURFACE \\(surface\\). failed"
+# that is gone where the pointer is; and the chooser's own widgets, taken apart while it
+# closes, complain once in a hundred runs (gtk_box_remove). Neither stack holds omafile code.
+known="assertion .GDK_IS_SURFACE \\(surface\\). failed|gtk_box_remove: assertion .GTK_IS_BOX \\(box\\). failed"
 awk -v known="$known" '
   /^selftest: / { step = $0; next }
   /-CRITICAL \*\*|panicked at|error parsing markup|exceeds AdwDialog (height|width)/ { if ($0 !~ known) { print "  during \"" step "\": " $0; bad++ } else { ignored++ } }

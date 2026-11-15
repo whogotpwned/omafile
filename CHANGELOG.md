@@ -2,6 +2,15 @@
 
 All notable changes to omafile. The version here matches `Cargo.toml`, `PKGBUILD`, `manifest.json` and the README badge; `plugin/validate.sh` checks they agree.
 
+## 0.34.0 — 2026-11-15
+
+### Added
+- **Delete Older Backups…** (#8) above the list of backups: keep only the newest one or three, or delete every backup on the drive, for a drive that ran full. The trash button on every backup was there already; when the drive is not connected the page now says that the backups are on it.
+- **SSH keys from Bitwarden, 1Password and the system's agent** (#9): before a connection omafile finds the agent's socket when the environment names none that works, and makes it known to itself and to the desktop's services (GVFS). *Preferences › Servers* takes another socket. `~/.ssh/config` is read with its **`Include`** files, so hosts kept by key managers and tunnel tools (Cloudflare's `ProxyCommand`) are listed and connect the way ssh connects them.
+
+### Changed
+- **PDF pages turn at once** (#10): rendered pages are kept, the next page is rendered ahead, and a page still being made shows the old one dimmed with `3 / 12 …` so that the click is seen to have done something.
+
 ## 0.33.0 — 2026-11-15
 
 The open issues on GitHub, worked through.

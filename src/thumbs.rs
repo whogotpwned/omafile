@@ -271,6 +271,7 @@ mod disk_cache {
     }
 }
 
+#[derive(Clone)]
 pub struct Decoded {
     width: i32,
     height: i32,
