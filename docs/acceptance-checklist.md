@@ -241,3 +241,4 @@ Needs `sudo pacman -S gvfs-afc libimobiledevice`, optionally `libheif`.
 - [ ] 24.2 With Bitwarden's SSH agent on and no `SSH_AUTH_SOCK` in the shell omafile was started from: *Connect to Server…* to a host whose key is in Bitwarden opens it (Bitwarden asks to approve). Preferences › Servers shows the socket in the field's tooltip.
 - [ ] 24.3 A host in a file pulled in by `Include` in `~/.ssh/config` (also one with `ProxyCommand cloudflared access ssh`): it is listed under Servers in the sidebar and connects.
 - [ ] 24.4 Quick Look on a PDF of fifty pages: the arrow turns pages without a pause after the first, the label shows `n / 50 …` while a page is made, ↑ ↓ pressed quickly end on the right page.
+- [ ] 24.5 On a machine without omafile: `omarchy plugin add … --enable`, click the bar button: Omarchy's floating terminal builds and installs omafile; afterwards the button opens the file manager and *Install omafile* is gone from its menu.

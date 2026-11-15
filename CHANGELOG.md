@@ -2,6 +2,11 @@
 
 All notable changes to omafile. The version here matches `Cargo.toml`, `PKGBUILD`, `manifest.json` and the README badge; `plugin/validate.sh` checks they agree.
 
+## 0.34.1 — 2026-11-15
+
+### Added
+- **The bar button installs the file manager** when it is missing. `omarchy plugin add` only clones the repository (Omarchy runs nothing from a plugin), so after adding the plugin there was a button and no program. Now a click on the button, or *Install omafile* in its menu, runs `install.sh` from the plugin's own checkout in Omarchy's floating terminal; once it is through, the button behaves as usual. Updates then go through *Menu › Update omafile…* in that same checkout.
+
 ## 0.34.0 — 2026-11-15
 
 ### Added

@@ -37,6 +37,35 @@ BarWidget {
   property int vaults: 0
   property int iphones: 0
   property int nearby: 0
+  // Whether the file manager itself is installed. The plugin is only the bar button: the
+  // shell clones the repository and runs nothing from it, so the binary is built with
+  // install.sh. Until that happened, the button offers to do it, from this very checkout.
+  property bool installed: true
+  readonly property string checkout: {
+    var url = String(Qt.resolvedUrl(".."))
+    return url.indexOf("file://") === 0 ? url.substring(7).replace(/\/$/, "") : url
+  }
+  Process {
+    id: installedCheck
+    command: ["sh", "-c", "command -v omafile >/dev/null 2>&1 && echo yes || echo no"]
+    running: true
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.installed = String(text).trim() === "yes"
+    }
+  }
+  // Looked at again now and then while it is missing, so the button changes by itself
+  // once install.sh is through.
+  Timer {
+    interval: 8000
+    repeat: true
+    running: !root.installed
+    onTriggered: installedCheck.running = true
+  }
+  function installOmafile() {
+    if (!root.bar) return
+    root.bar.run("omarchy-launch-floating-terminal-with-presentation bash -c 'cd \"" + root.checkout + "\" && ./install.sh'")
+  }
   readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omafile"
 
   function readStatus(text) {
@@ -74,9 +103,11 @@ BarWidget {
     root.bar.run("setsid uwsm-app -- omafile " + target)
   }
 
-  // Left click: raise the window that is already open, otherwise start one.
+  // Left click: raise the window that is already open, otherwise start one; without
+  // the file manager, build and install it first.
   function focusOrLaunch() {
     if (!root.bar) return
+    if (!root.installed) { installOmafile(); return }
     root.bar.run("omarchy-launch-or-focus " + windowClass + " 'uwsm-app -- omafile " + folder + "'")
   }
 
@@ -178,6 +209,15 @@ BarWidget {
             root.menuOpen = false
             root.launch(modelData.target)
           }
+        }
+      }
+
+      MenuRow {
+        visible: !root.installed
+        text: i18n.t("Install omafile (build from this checkout)")
+        onTriggered: {
+          root.menuOpen = false
+          root.installOmafile()
         }
       }
 

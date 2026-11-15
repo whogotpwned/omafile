@@ -224,7 +224,7 @@ def main():
     for module in ("shell/Ui/qmldir", "shell/Commons/qmldir"):
         exported |= set(re.findall(r"^(?:singleton\s+)?([A-Z]\w+)\s+[\d.]+\s+\S+\.qml", read(os.path.join(omarchy, module)) or "", re.M))
     own = set(re.findall(r"^\s*component\s+([A-Z]\w+)\s*:", widget_text := (read(os.path.join(ROOT, "plugin/BarWidget.qml")) or ""), re.M))
-    basics = {"Item", "Rectangle", "Text", "Column", "Row", "Repeater", "MouseArea", "Timer", "Image", "Loader", "Component", "QtObject", "FileView", "Process", "Connections"}
+    basics = {"Item", "Rectangle", "Text", "Column", "Row", "Repeater", "MouseArea", "Timer", "Image", "Loader", "Component", "QtObject", "FileView", "Process", "StdioCollector", "Connections"}
     for used_type in sorted(set(re.findall(r"^\s*(?:\w+\.)?([A-Z]\w+)\s*\{", widget_text, re.M)) | set(re.findall(r":\s*(?:\w+\.)?([A-Z]\w+)\s*\{", widget_text))):
         check(used_type in exported or used_type in own or used_type in basics, f"the widget's {used_type} is a component this shell has")
     api = [
@@ -272,7 +272,10 @@ def main():
         # Of what it says, two things count here: a component it cannot find, and a syntax
         # error. Quickshell's own types cannot be found on a build machine, and what is
         # written inside them cannot be judged either.
-        absent = ("Quickshell", "FileView", "PopupWindow", "PopupCard", "jsroot")
+        absent = ("Quickshell", "FileView", "Process", "StdioCollector", "PopupWindow", "PopupCard", "jsroot")
+        # qmllint without Qt's own import paths does not know QtQuick's Timer either; the
+        # shell's first-party widgets use it the same way.
+        absent += ("Timer",)
         complaints = [line.strip() for line in (run.stdout + run.stderr).splitlines() if (line.startswith("Error:") or re.match(r"\S+\.qml:\d+:\d+: ", line) or "is not resolved" in line or "was not found" in line) and not any(word in line for word in absent)]
         check(not complaints, "qmllint finds every component and no syntax error in the widget" + (": " + " | ".join(complaints[:4]) if complaints else ""))
     else:

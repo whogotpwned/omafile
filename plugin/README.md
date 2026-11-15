@@ -20,6 +20,11 @@ omarchy bar set  whogotpwned.omafile path ~/Projects
 or drag it in the bar, or use the menu under *Appearance › Menu Bar*. Valid
 sections are `left`, `centerBegin`, `center`, `centerEnd`, `right` and `tray`.
 
+The plugin is the bar button only; Omarchy runs nothing from a plugin's repository, so the
+file manager is built with `install.sh`. While `omafile` is not installed, a left click on
+the button (or *Install omafile* in its menu) runs that script in Omarchy's floating
+terminal, from this checkout.
+
 Clicks: left raises the open omafile window or opens the configured folder
 (`~` by default), right shows a places menu (Home, Downloads, Documents,
 Pictures, Projects, Trash, folder of the active terminal, new window, then
